@@ -1,0 +1,127 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+enum SyncStatus {
+  SUCCESS
+  FAILED
+}
+
+model Admin {
+  id             String     @id @default(cuid())
+  email          String     @unique
+  name           String
+  hashedPassword String
+  active         Boolean    @default(true)
+  lastLoginAt    DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  payments       Payment[]
+  auditLogs      AuditLog[]
+}
+
+model Router {
+  id                    String        @id @default(cuid())
+  name                  String
+  host                  String
+  port                  Int           @default(443)
+  username              String
+  encryptedPassword     String
+  useTLS                Boolean       @default(true)
+  lastStatus            String?
+  lastSyncedAt          DateTime?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  hotspotUsers          HotspotUser[]
+  syncLogs              SyncLog[]
+
+  @@unique([host, port])
+}
+
+model Package {
+  id              String        @id @default(cuid())
+  name            String        @unique
+  price           Decimal       @db.Decimal(10, 2)
+  durationHours   Int
+  bandwidthLimit  String
+  mikroTikProfile String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  users           HotspotUser[]
+  payments        Payment[]
+}
+
+model HotspotUser {
+  id           String    @id @default(cuid())
+  username     String
+  passwordHint String?
+  enabled      Boolean   @default(true)
+  expiresAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  routerId     String
+  router       Router    @relation(fields: [routerId], references: [id], onDelete: Cascade)
+  packageId    String?
+  package      Package?  @relation(fields: [packageId], references: [id], onDelete: SetNull)
+
+  @@unique([routerId, username])
+}
+
+model Payment {
+  id           String        @id @default(cuid())
+  customerName String
+  phone        String
+  amount       Decimal       @db.Decimal(10, 2)
+  status       PaymentStatus @default(PENDING)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  packageId    String?
+  package      Package?       @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  recordedById String?
+  recordedBy   Admin?         @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([status])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String
+  entity    String
+  entityId  String?
+  success   Boolean  @default(true)
+  message   String?
+  payload   Json?
+  createdAt DateTime @default(now())
+  adminId   String?
+  admin     Admin?   @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}
+
+model SyncLog {
+  id         String     @id @default(cuid())
+  operation  String
+  status     SyncStatus
+  message    String?
+  createdAt  DateTime   @default(now())
+  routerId   String
+  router     Router     @relation(fields: [routerId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+}
